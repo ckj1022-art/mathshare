@@ -39,7 +39,7 @@ body{background:#112c29;color:#e5f1e8;--accent:#a3e3bf}main{background:radial-gr
 #teachingVideo{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#101b19;z-index:5;touch-action:auto;outline:none}
 #teachingVideo[hidden]{display:none!important}
 @media print{#teachingVideo{display:none!important}}
-</style>
+#videoStatus[hidden]{display:none!important}</style>
 </head>
 <body>
 <header>
@@ -53,7 +53,7 @@ body{background:#112c29;color:#e5f1e8;--accent:#a3e3bf}main{background:radial-gr
 <main id="main">
   <div class="stage" id="stage" aria-label="簡報畫面">
     <img id="slide" alt="" draggable="false">
-    <video id="teachingVideo" controls playsinline preload="metadata" hidden aria-label="教學的演變，影片播放器"></video>
+    <video id="teachingVideo" controls playsinline preload="metadata" hidden aria-label="教學的演變，影片播放器"></video><button id="videoStatus" hidden style="position:absolute;left:50%;top:85%;transform:translateX(-50%);z-index:6;max-width:95%;white-space:normal">載入中</button>
     <div id="layers" aria-hidden="true"></div><div id="beam"></div><div id="note"></div><div id="hotspots"></div>
   </div>
 </main>
@@ -159,11 +159,25 @@ window.addEventListener('resize',()=>{if(zoomDialog.open)zoomFit()});
 
 
 let videoObjectUrl=null;
-function makeVideoUrl(){return "教學演變.mp4";}
-function syncVideo(s){
- if(s.video){teachingVideo.hidden=false;if(!teachingVideo.src){teachingVideo.poster=s.src;teachingVideo.src=makeVideoUrl();}}
- else{if(!teachingVideo.hidden){teachingVideo.pause();teachingVideo.hidden=true;}}
+let videoLoadPromise=null;
+async function makeVideoUrl(){
+ if(videoObjectUrl)return videoObjectUrl;
+ if(!videoLoadPromise)videoLoadPromise=(async()=>{
+  const parts=await Promise.all(["video-part-01.bin","video-part-02.bin"].map(async name=>{const r=await fetch(name);if(!r.ok)throw new Error("影片檔案載入失敗："+name);return r.arrayBuffer()}));
+  videoObjectUrl=URL.createObjectURL(new Blob(parts,{type:"video/mp4"}));return videoObjectUrl;
+ })().catch(e=>{videoLoadPromise=null;throw e});
+ return videoLoadPromise;
 }
+function syncVideo(s){
+ const status=$('videoStatus');
+ if(s.video){
+  teachingVideo.hidden=false;teachingVideo.poster=s.src;
+  if(!teachingVideo.src){status.hidden=false;status.textContent='原始高清影片載入中…';
+   makeVideoUrl().then(url=>{teachingVideo.src=url;status.hidden=true;}).catch(()=>{if(SLIDES[index].video){status.hidden=false;status.textContent='影片載入失敗，請確認兩個影片檔都已上傳。點此重試。';}});
+  }else status.hidden=true;
+ }else{if(!teachingVideo.hidden){teachingVideo.pause();teachingVideo.hidden=true;}status.hidden=true;}
+}
+$('videoStatus').addEventListener('click',()=>syncVideo(SLIDES[index]));
 teachingVideo.addEventListener('click',e=>e.stopPropagation());
 window.addEventListener('pagehide',()=>{if(videoObjectUrl){teachingVideo.pause();URL.revokeObjectURL(videoObjectUrl);videoObjectUrl=null;}});
 
